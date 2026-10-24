@@ -41,11 +41,6 @@
 
 .title {
 	margin: 0.5rem;
-	/* Std-22B-150 */
-	font-size: calc(22 / 16 * 1rem);
-	line-height: 1.5;
-	letter-spacing: 0.02em;
-	font-weight: 700;
 }
 
 .description {

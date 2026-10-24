@@ -1,4 +1,4 @@
-import { Button, H2, Link, toast, Ul } from "@a01sa01to/ui";
+import { Button, H2, Link, toast, typography, Ul } from "@a01sa01to/ui";
 import {
 	queryOptions,
 	useMutation,
@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import clsx from "clsx";
 import Card from "~/components/Card";
 import Image from "~/components/Image";
 import {
@@ -141,7 +142,9 @@ function RouteComponent() {
 							: "")
 					}
 				/>
-				<p className={styles.title}>{data.title ?? "-"}</p>
+				<p className={clsx(styles.title, typography["Std-22B-150"])}>
+					{data.title ?? "-"}
+				</p>
 				<p className={styles.description}>{data.description ?? "-"}</p>
 			</div>
 			<Ul spacing="4" className={styles.details}>
