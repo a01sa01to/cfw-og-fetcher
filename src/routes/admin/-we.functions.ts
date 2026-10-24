@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createServerFn } from "@tanstack/react-start";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import normalizeUrl from "normalize-url";
 import * as v from "valibot";
 import * as schema from "~/db/schema";
 import { absUrlSchema, hashSchema, type QueueMessage } from "~/schema";
@@ -44,7 +45,16 @@ export const getDataByHash$$key = (hash: string): unknown[] => [
 
 export const createNewData = createServerFn({ method: "POST" })
 	.validator((data) => v.parse(absUrlSchema, data))
-	.handler(async ({ data: url }) => {
+	.handler(async ({ data }) => {
+		const url = normalizeUrl(data, {
+			defaultProtocol: "https",
+			normalizeProtocol: true,
+			stripAuthentication: true,
+			stripHash: true,
+			stripWWW: false,
+			sortQueryParameters: true,
+		});
+
 		const db = drizzle(env.DB, { schema });
 
 		const existing = await db.query.og.findFirst({
