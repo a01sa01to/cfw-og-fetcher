@@ -58,5 +58,8 @@
     "*": [
       "biome check --write --no-errors-on-unmatched --files-ignore-unknown=true"
     ]
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
   }
 }

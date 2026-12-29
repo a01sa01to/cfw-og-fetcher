@@ -30,6 +30,7 @@ export default defineConfig({
 			OG_QUEUE: bindings.queue({
 				name: "og-queue",
 			}),
+      CF_ACCESS_AUD: bindings.secret()
 		},
 	},
 });

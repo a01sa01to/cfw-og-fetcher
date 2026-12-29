@@ -4,23 +4,26 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
 import * as schema from "~/db/schema";
+import { cfAccessAuthMiddleware } from "~/middlewares/cf-access";
 import { type QueueMessage, tweetIdSchema } from "~/schema";
 
-export const getAllTweets = createServerFn().handler(async () => {
-	const db = drizzle(env.DB, { schema });
-	return db.query.tweet.findMany({
-		columns: {
-			idStr: true,
-			authorName: true,
-			authorScreenName: true,
-			text: true,
-			fetchedAt: true,
-			lastReference: true,
-			tweetDeleted: true,
-		},
-		orderBy: (tweet, { desc }) => [desc(tweet.fetchedAt)],
+export const getAllTweets = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
+	.handler(async () => {
+		const db = drizzle(env.DB, { schema });
+		return db.query.tweet.findMany({
+			columns: {
+				idStr: true,
+				authorName: true,
+				authorScreenName: true,
+				text: true,
+				fetchedAt: true,
+				lastReference: true,
+				tweetDeleted: true,
+			},
+			orderBy: (tweet, { desc }) => [desc(tweet.fetchedAt)],
+		});
 	});
-});
 
 export const getAllTweets$$key = (): unknown[] => ["admin", "tw", "all"];
 
@@ -41,6 +44,7 @@ export const getTweetById$$key = (hash: string): unknown[] => [
 ];
 
 export const createNewTweet = createServerFn({ method: "POST" })
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(tweetIdSchema, data))
 	.handler(async ({ data }) => {
 		const db = drizzle(env.DB, { schema });
@@ -74,6 +78,7 @@ export const createNewTweet = createServerFn({ method: "POST" })
 	});
 
 export const deleteTweetById = createServerFn({ method: "POST" })
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(tweetIdSchema, data))
 	.handler(async ({ data }) => {
 		const db = drizzle(env.DB, { schema });
@@ -92,6 +97,7 @@ export const deleteTweetById = createServerFn({ method: "POST" })
 	});
 
 export const fetchTweetById = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(tweetIdSchema, data))
 	.handler(async ({ data }) => {
 		const que = env.OG_QUEUE as Queue<QueueMessage>;

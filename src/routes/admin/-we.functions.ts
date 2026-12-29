@@ -5,29 +5,33 @@ import { drizzle } from "drizzle-orm/d1";
 import normalizeUrl from "normalize-url";
 import * as v from "valibot";
 import * as schema from "~/db/schema";
+import { cfAccessAuthMiddleware } from "~/middlewares/cf-access";
 import { absUrlSchema, hashSchema, type QueueMessage } from "~/schema";
 import { weFavKey, weImgKey } from "~/utils/constants";
 import { generateHash } from "~/utils/hash";
 
-export const getAllData = createServerFn().handler(async () => {
-	const db = drizzle(env.DB, { schema });
-	return db.query.og.findMany({
-		columns: {
-			hash: true,
-			url: true,
-			title: true,
-			createdAt: true,
-			fetchedAt: true,
-			lastCrawlStatus: true,
-			lastReference: true,
-		},
-		orderBy: (og, { desc }) => [desc(og.fetchedAt)],
+export const getAllData = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
+	.handler(async () => {
+		const db = drizzle(env.DB, { schema });
+		return db.query.og.findMany({
+			columns: {
+				hash: true,
+				url: true,
+				title: true,
+				createdAt: true,
+				fetchedAt: true,
+				lastCrawlStatus: true,
+				lastReference: true,
+			},
+			orderBy: (og, { desc }) => [desc(og.fetchedAt)],
+		});
 	});
-});
 
 export const getAllData$$key = (): unknown[] => ["admin", "we", "all"];
 
 export const getDataByHash = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(hashSchema, data))
 	.handler(async ({ data }) => {
 		const db = drizzle(env.DB, { schema });
@@ -44,6 +48,7 @@ export const getDataByHash$$key = (hash: string): unknown[] => [
 ];
 
 export const createNewData = createServerFn({ method: "POST" })
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(absUrlSchema, data))
 	.handler(async ({ data }) => {
 		const url = normalizeUrl(data, {
@@ -83,6 +88,7 @@ export const createNewData = createServerFn({ method: "POST" })
 	});
 
 export const deleteDataByHash = createServerFn({ method: "POST" })
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(hashSchema, data))
 	.handler(async ({ data }) => {
 		const db = drizzle(env.DB, { schema });
@@ -105,6 +111,7 @@ export const deleteDataByHash = createServerFn({ method: "POST" })
 	});
 
 export const fetchDataByHash = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(hashSchema, data))
 	.handler(async ({ data }) => {
 		const que = env.OG_QUEUE as Queue<QueueMessage>;
