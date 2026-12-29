@@ -10,7 +10,7 @@
     "format": "biome format",
     "lint": "biome lint",
     "check": "biome check",
-    "deploy": "pnpm run build && cf deploy",
+    "deploy": "cf deploy",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "cf d1 migrations apply --local 31a4e50f-c519-40ac-93cf-348129e41179 --dir drizzle",
     "db:migrate:remote": "cf d1 migrations apply 31a4e50f-c519-40ac-93cf-348129e41179 --dir drizzle",
