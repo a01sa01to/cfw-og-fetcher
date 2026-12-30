@@ -138,4 +138,6 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-.wrangler
+.dev.vars*
+!.dev.vars.example
+.cloudflare/
