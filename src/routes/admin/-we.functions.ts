@@ -110,7 +110,7 @@ export const deleteDataByHash = createServerFn({ method: "POST" })
 		return { hash: data };
 	});
 
-export const fetchDataByHash = createServerFn()
+export const fetchDataByHash = createServerFn({ method: "POST" })
 	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(hashSchema, data))
 	.handler(async ({ data }) => {

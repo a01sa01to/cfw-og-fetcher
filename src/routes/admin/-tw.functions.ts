@@ -28,6 +28,7 @@ export const getAllTweets = createServerFn()
 export const getAllTweets$$key = (): unknown[] => ["admin", "tw", "all"];
 
 export const getTweetById = createServerFn()
+	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(tweetIdSchema, data))
 	.handler(async ({ data }) => {
 		const db = drizzle(env.DB, { schema });
@@ -96,7 +97,7 @@ export const deleteTweetById = createServerFn({ method: "POST" })
 		return { id: data };
 	});
 
-export const fetchTweetById = createServerFn()
+export const fetchTweetById = createServerFn({ method: "POST" })
 	.middleware([cfAccessAuthMiddleware])
 	.validator((data) => v.parse(tweetIdSchema, data))
 	.handler(async ({ data }) => {
