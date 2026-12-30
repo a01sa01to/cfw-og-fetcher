@@ -12,13 +12,75 @@ import {
 	supportedImageMimeTypes,
 } from "./image.server";
 import { optimizeImageBuffer } from "./image-optimization.server";
+import { isSafePublicHttpUrl } from "./url";
 
 const userAgent =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0";
 
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
 const unescapeHtml = (str: string) => {
 	const $ = cheerio.load(str);
 	return $("body").text();
+};
+
+const resolveSafeUrl = (
+	raw: string | undefined,
+	baseUrl: string,
+): string | undefined => {
+	if (!raw) return undefined;
+	const cleaned = unescapeHtml(raw).trim();
+	if (!cleaned) return undefined;
+	try {
+		const resolved = new URL(cleaned, baseUrl);
+		if (!isSafePublicHttpUrl(resolved)) return undefined;
+		return resolved.toString();
+	} catch {
+		return undefined;
+	}
+};
+
+const safeFetch = async (
+	inputUrl: string,
+): Promise<{ response: Response; finalUrl: string }> => {
+	let currentUrl = inputUrl;
+
+	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+		let parsed: URL;
+		try {
+			parsed = new URL(currentUrl);
+		} catch {
+			throw new Error(`Invalid URL: ${currentUrl}`);
+		}
+		if (!isSafePublicHttpUrl(parsed) || parsed.username || parsed.password) {
+			throw new Error(`Blocked unsafe URL: ${currentUrl}`);
+		}
+
+		const response = await fetch(parsed.toString(), {
+			headers: {
+				"User-Agent": userAgent,
+			},
+			redirect: "manual",
+		});
+
+		if (REDIRECT_STATUSES.has(response.status)) {
+			const location = response.headers.get("location");
+			if (!location) {
+				return { response, finalUrl: currentUrl };
+			}
+			await response.body?.cancel();
+			if (hop === MAX_REDIRECTS) {
+				throw new Error(`Too many redirects for URL: ${inputUrl}`);
+			}
+			currentUrl = new URL(location, parsed).toString();
+			continue;
+		}
+
+		return { response, finalUrl: currentUrl };
+	}
+
+	throw new Error(`Too many redirects for URL: ${inputUrl}`);
 };
 
 const parseHtmlEntities = async (url: string, response: Response) => {
@@ -84,18 +146,16 @@ const parseHtmlEntities = async (url: string, response: Response) => {
 		}
 	}
 
-	if (resp.image?.startsWith("/"))
-		resp.image = new URL(resp.image, urlObj.origin).toString();
-	if (resp.favicon?.startsWith("/"))
-		resp.favicon = new URL(resp.favicon, urlObj.origin).toString();
-
 	resp.title = unescapeHtml(resp.title);
 	resp.description = resp.description
 		? // タグが含まれているかもなので 2 回 unescape する
 			unescapeHtml(unescapeHtml(resp.description))
 		: undefined;
-	resp.image = resp.image ? unescapeHtml(resp.image) : undefined;
-	resp.favicon = unescapeHtml(resp.favicon);
+	resp.image = resolveSafeUrl(resp.image, url);
+	resp.favicon =
+		resolveSafeUrl(resp.favicon, url) ??
+		resolveSafeUrl(defaultFavicon, url) ??
+		"";
 
 	return resp;
 };
@@ -120,27 +180,19 @@ export const ogCrawler = async (hash: string) => {
 	const que = env.OG_QUEUE as Queue<QueueMessage>;
 
 	try {
-		const response = await fetch(item.url, {
-			headers: {
-				"User-Agent": userAgent,
-			},
-		});
+		const { response, finalUrl } = await safeFetch(item.url);
 
 		res.lastCrawlStatus = response.status;
 
 		if (!response.ok) return; // Memo: finally は early return しても実行される
 
-		const parsed = await parseHtmlEntities(item.url, response.clone());
+		const parsed = await parseHtmlEntities(finalUrl, response.clone());
 		res.title = parsed.title;
 		res.description = parsed.description;
 
 		if (parsed.image) {
 			console.log("Fetching OG image:", parsed.image);
-			const imgRes = await fetch(parsed.image, {
-				headers: {
-					"User-Agent": userAgent,
-				},
-			});
+			const { response: imgRes } = await safeFetch(parsed.image);
 			if (imgRes.ok) {
 				const key = weImgKey(hash);
 				const buf = await imgRes.arrayBuffer();
@@ -181,13 +233,9 @@ export const ogCrawler = async (hash: string) => {
 				}
 			}
 		}
-		{
+		if (parsed.favicon) {
 			console.log("Fetching favicon:", parsed.favicon);
-			const favRes = await fetch(parsed.favicon, {
-				headers: {
-					"User-Agent": userAgent,
-				},
-			});
+			const { response: favRes } = await safeFetch(parsed.favicon);
 			if (favRes.ok) {
 				const key = weFavKey(hash);
 				const buf = await favRes.arrayBuffer();

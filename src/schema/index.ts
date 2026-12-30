@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { isSafePublicHttpUrl } from "~/utils/url";
 
 export const hashSchema = v.pipe(
 	v.string(),
@@ -13,7 +14,10 @@ export const tweetIdSchema = v.pipe(
 export const absUrlSchema = v.pipe(
 	v.string(),
 	v.url(),
-	v.check((url) => URL.canParse(url)),
+	v.check(
+		(url) => isSafePublicHttpUrl(url),
+		"URL must be a valid public http(s) URL",
+	),
 );
 
 export const OgApiResponseSchema = v.object({

@@ -87,6 +87,9 @@ importers:
       image-size:
         specifier: ^2.4.0
         version: 2.4.0
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
       lint-staged:
         specifier: ^17.7.1
         version: 17.7.1
@@ -2177,6 +2180,10 @@ packages:
     resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
     engines: {node: '>=22'}
     hasBin: true
+
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
 
   is-plain-obj@4.1.0:
     resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
@@ -4568,6 +4575,8 @@ snapshots:
   ieee754@1.2.1: {}
 
   image-size@2.4.0: {}
+
+  ipaddr.js@2.5.0: {}
 
   is-plain-obj@4.1.0: {}
 
