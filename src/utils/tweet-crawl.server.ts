@@ -40,6 +40,7 @@ const getTweet = async (
 			"User-Agent":
 				"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
 		},
+		signal: AbortSignal.timeout(10_000),
 	});
 
 	const isJson = res.headers.get("content-type")?.includes("application/json");

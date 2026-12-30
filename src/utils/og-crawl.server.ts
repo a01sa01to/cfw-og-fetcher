@@ -10,6 +10,7 @@ import {
 	mimeType,
 	safeFallbackFaviconMimeTypes,
 	supportedImageMimeTypes,
+	validateImageDimensions,
 } from "./image.server";
 import { optimizeImageBuffer } from "./image-optimization.server";
 import { isSafePublicHttpUrl } from "./url";
@@ -19,6 +20,57 @@ const userAgent =
 
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_FAVICON_BYTES = 1 * 1024 * 1024;
+
+const readResponseBytesWithLimit = async (
+	response: Response,
+	maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> => {
+	const contentLength = response.headers.get("content-length");
+	if (contentLength) {
+		const declaredSize = Number(contentLength);
+		if (Number.isFinite(declaredSize) && declaredSize > maxBytes) {
+			await response.body?.cancel();
+			throw new Error(
+				`Response Content-Length (${declaredSize}) exceeds limit (${maxBytes})`,
+			);
+		}
+	}
+
+	if (!response.body) {
+		return new Uint8Array(0);
+	}
+
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let totalBytes = 0;
+
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			totalBytes += value.byteLength;
+			if (totalBytes > maxBytes) {
+				await reader.cancel();
+				throw new Error(`Response body exceeds size limit (${maxBytes} bytes)`);
+			}
+			chunks.push(value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+
+	const result = new Uint8Array(totalBytes);
+	let offset = 0;
+	for (const chunk of chunks) {
+		result.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return result;
+};
 
 const unescapeHtml = (str: string) => {
 	const $ = cheerio.load(str);
@@ -62,6 +114,7 @@ const safeFetch = async (
 				"User-Agent": userAgent,
 			},
 			redirect: "manual",
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
 
 		if (REDIRECT_STATUSES.has(response.status)) {
@@ -93,6 +146,8 @@ const parseHtmlEntities = async (url: string, response: Response) => {
 		image: undefined as string | undefined,
 		favicon: defaultFavicon,
 	};
+
+	const htmlBytes = await readResponseBytesWithLimit(response, MAX_HTML_BYTES);
 
 	const res = new HTMLRewriter()
 		.on("meta", {
@@ -132,13 +187,19 @@ const parseHtmlEntities = async (url: string, response: Response) => {
 					resp.favicon = href ?? defaultFavicon;
 			},
 		})
-		.transform(response.clone());
+		.transform(
+			new Response(htmlBytes, {
+				headers: {
+					"Content-Type": response.headers.get("content-type") ?? "text/html",
+				},
+			}),
+		);
 
 	await res.text();
 
 	// もし og:title がなかったら title タグから取得する
 	if (resp.title === url) {
-		const htmlText = await response.text();
+		const htmlText = new TextDecoder().decode(htmlBytes);
 		const $ = cheerio.load(htmlText);
 		const titleTag = $("title").first();
 		if (titleTag.length > 0) {
@@ -184,9 +245,12 @@ export const ogCrawler = async (hash: string) => {
 
 		res.lastCrawlStatus = response.status;
 
-		if (!response.ok) return; // Memo: finally は early return しても実行される
+		if (!response.ok) {
+			await response.body?.cancel();
+			return; // Memo: finally は early return しても実行される
+		}
 
-		const parsed = await parseHtmlEntities(finalUrl, response.clone());
+		const parsed = await parseHtmlEntities(finalUrl, response);
 		res.title = parsed.title;
 		res.description = parsed.description;
 
@@ -195,12 +259,11 @@ export const ogCrawler = async (hash: string) => {
 			const { response: imgRes } = await safeFetch(parsed.image);
 			if (imgRes.ok) {
 				const key = weImgKey(hash);
-				const buf = await imgRes.arrayBuffer();
-				const u8buf = new Uint8Array(buf);
+				const u8buf = await readResponseBytesWithLimit(imgRes, MAX_IMAGE_BYTES);
 				const mime = await mimeType(u8buf);
 
 				if (supportedImageMimeTypes.includes(mime ?? "")) {
-					const siz = imageSize(u8buf);
+					const siz = validateImageDimensions(imageSize(u8buf));
 					res.originalImageWidth = siz.width;
 
 					if (mime === "image/svg+xml") {
@@ -231,6 +294,8 @@ export const ogCrawler = async (hash: string) => {
 						}
 					}
 				}
+			} else {
+				await imgRes.body?.cancel();
 			}
 		}
 		if (parsed.favicon) {
@@ -238,8 +303,10 @@ export const ogCrawler = async (hash: string) => {
 			const { response: favRes } = await safeFetch(parsed.favicon);
 			if (favRes.ok) {
 				const key = weFavKey(hash);
-				const buf = await favRes.arrayBuffer();
-				const u8buf = new Uint8Array(buf);
+				const u8buf = await readResponseBytesWithLimit(
+					favRes,
+					MAX_FAVICON_BYTES,
+				);
 				const mime = await mimeType(u8buf);
 				if (
 					supportedImageMimeTypes.includes(mime ?? "") ||
@@ -266,6 +333,8 @@ export const ogCrawler = async (hash: string) => {
 						}
 					}
 				}
+			} else {
+				await favRes.body?.cancel();
 			}
 		}
 	} catch (err) {

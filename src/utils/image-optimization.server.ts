@@ -1,14 +1,32 @@
 import { optimizeImage } from "wasm-image-optimization";
-import { imageSize, mimeType } from "./image.server";
+import {
+	imageSize,
+	MAX_IMAGE_DIMENSION,
+	mimeType,
+	validateImageDimensions,
+} from "./image.server";
 
 export const optimizeImageBuffer = async (
 	buffer: Uint8Array,
 	outputWidth: number,
 	outputHeight: number,
 ) => {
+	if (
+		!Number.isFinite(outputWidth) ||
+		!Number.isFinite(outputHeight) ||
+		outputWidth <= 0 ||
+		outputHeight <= 0 ||
+		outputWidth > MAX_IMAGE_DIMENSION ||
+		outputHeight > MAX_IMAGE_DIMENSION
+	) {
+		throw new Error(
+			`Invalid output image dimensions: ${outputWidth}x${outputHeight}`,
+		);
+	}
+
 	const fileType = await mimeType(buffer);
 
-	const dimension = imageSize(new Uint8Array(buffer));
+	const dimension = validateImageDimensions(imageSize(new Uint8Array(buffer)));
 
 	// 短辺に合わせる
 	const heightTmp = Math.ceil(

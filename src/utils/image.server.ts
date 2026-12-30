@@ -9,6 +9,32 @@ export const mimeType = async (buf: Uint8Array) => {
 	return fileType?.mime;
 };
 
+export const MAX_IMAGE_DIMENSION = 8192;
+export const MAX_IMAGE_PIXELS = 25_000_000;
+
+export const validateImageDimensions = (dimension: {
+	width?: number;
+	height?: number;
+}): { width: number; height: number } => {
+	const { width, height } = dimension;
+	if (
+		typeof width !== "number" ||
+		typeof height !== "number" ||
+		!Number.isFinite(width) ||
+		!Number.isFinite(height) ||
+		width <= 0 ||
+		height <= 0 ||
+		width > MAX_IMAGE_DIMENSION ||
+		height > MAX_IMAGE_DIMENSION ||
+		width * height > MAX_IMAGE_PIXELS
+	) {
+		throw new Error(
+			`Invalid or oversized image dimensions: ${width}x${height}`,
+		);
+	}
+	return { width, height };
+};
+
 export const imageSize = (buf: Uint8Array) => {
 	const dimension = imageSizeLib(buf);
 	return dimension;
