@@ -6,6 +6,8 @@ import * as v from "valibot";
 import * as schema from "~/db/schema";
 import { hashSchema, type OgApiResponse } from "~/schema";
 
+const LAST_REFERENCE_UPDATE_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+
 export const Route = createFileRoute("/api/we/$hash")({
 	server: {
 		handlers: {
@@ -25,15 +27,16 @@ export const Route = createFileRoute("/api/we/$hash")({
 				}
 
 				const db = drizzle(env.DB, { schema });
-				const item = (await db.query.og.findFirst({
+				const item = await db.query.og.findFirst({
 					where: (og, { eq }) => eq(og.hash, hash),
 					columns: {
 						url: true,
 						title: true,
 						description: true,
 						originalImageWidth: true,
+						lastReference: true,
 					},
-				})) satisfies OgApiResponse | undefined;
+				});
 
 				if (!item) {
 					headers.set("Cache-Control", "no-store");
@@ -43,16 +46,26 @@ export const Route = createFileRoute("/api/we/$hash")({
 					);
 				}
 
-				waitUntil(
-					db
-						.update(schema.og)
-						.set({ lastReference: new Date() })
-						.where(eq(schema.og.hash, hash))
-						.catch(console.error),
-				);
+				const { lastReference, ...responseBody } = item;
+				const body = responseBody satisfies OgApiResponse;
+
+				const now = new Date();
+				if (
+					!lastReference ||
+					now.getTime() - lastReference.getTime() >=
+						LAST_REFERENCE_UPDATE_INTERVAL_MS
+				) {
+					waitUntil(
+						db
+							.update(schema.og)
+							.set({ lastReference: now })
+							.where(eq(schema.og.hash, hash))
+							.catch(console.error),
+					);
+				}
 
 				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
-				return Response.json(item, { status: 200, headers });
+				return Response.json(body, { status: 200, headers });
 			},
 			OPTIONS: () => {
 				const headers = new Headers();

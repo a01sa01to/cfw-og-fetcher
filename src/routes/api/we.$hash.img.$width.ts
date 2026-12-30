@@ -3,7 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as v from "valibot";
 import { NotFoundSvg } from "~/components/NotFoundSvg";
 import { hashSchema } from "~/schema";
-import { weImgKey } from "~/utils/constants";
+import { OG_IMAGE_WIDTHS, weImgKey } from "~/utils/constants";
+
+const widthSchema = v.pipe(
+	v.string(),
+	v.regex(/^[1-9]\d*$/),
+	v.toNumber(),
+	v.picklist(OG_IMAGE_WIDTHS),
+);
 
 export const Route = createFileRoute("/api/we/$hash/img/$width")({
 	server: {
@@ -21,16 +28,7 @@ export const Route = createFileRoute("/api/we/$hash/img/$width")({
 					return new Response("Invalid hash format", { status: 400, headers });
 				}
 
-				const parsedWidth = v.safeParse(
-					v.pipe(
-						v.string(),
-						v.digits(),
-						v.toNumber(),
-						v.integer(),
-						v.check((n) => n > 0 && n % 300 === 0),
-					),
-					width,
-				);
+				const parsedWidth = v.safeParse(widthSchema, width);
 				if (!parsedWidth.success) {
 					headers.set("Cache-Control", "no-store");
 					return new Response("Invalid width format", { status: 400, headers });

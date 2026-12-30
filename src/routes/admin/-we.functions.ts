@@ -7,7 +7,7 @@ import * as v from "valibot";
 import * as schema from "~/db/schema";
 import { cfAccessAuthMiddleware } from "~/middlewares/cf-access";
 import { absUrlSchema, hashSchema, type QueueMessage } from "~/schema";
-import { weFavKey, weImgKey } from "~/utils/constants";
+import { OG_IMAGE_WIDTHS, weFavKey, weImgKey } from "~/utils/constants";
 import { generateHash } from "~/utils/hash";
 
 export const getAllData = createServerFn()
@@ -103,9 +103,11 @@ export const deleteDataByHash = createServerFn({ method: "POST" })
 			throw new Error(`Delete failed: ${result.error}`);
 		}
 
-		await env.OG_BUCKET.delete([weImgKey(data), weFavKey(data)]).catch(
-			console.error,
-		);
+		await env.OG_BUCKET.delete([
+			weImgKey(data),
+			...OG_IMAGE_WIDTHS.map((width) => `${weImgKey(data)}/${width}`),
+			weFavKey(data),
+		]).catch(console.error);
 
 		return { hash: data };
 	});

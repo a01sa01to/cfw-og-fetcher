@@ -7,6 +7,8 @@ import * as v from "valibot";
 import * as schema from "~/db/schema";
 import { tweetIdSchema } from "~/schema";
 
+const LAST_REFERENCE_UPDATE_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+
 export const Route = createFileRoute("/api/tw/$id")({
 	server: {
 		handlers: {
@@ -30,8 +32,11 @@ export const Route = createFileRoute("/api/tw/$id")({
 					where: (tweet, { eq }) => eq(tweet.idStr, id),
 					columns: {
 						rawJson: true,
+						lastReference: true,
 					},
-				})) satisfies { rawJson: Tweet | null } | undefined;
+				})) satisfies
+					| { rawJson: Tweet | null; lastReference: Date | null }
+					| undefined;
 
 				if (!item?.rawJson) {
 					headers.set("Cache-Control", "no-store");
@@ -41,13 +46,20 @@ export const Route = createFileRoute("/api/tw/$id")({
 					);
 				}
 
-				waitUntil(
-					db
-						.update(schema.tweet)
-						.set({ lastReference: new Date() })
-						.where(eq(schema.tweet.idStr, id))
-						.catch(console.error),
-				);
+				const now = new Date();
+				if (
+					!item.lastReference ||
+					now.getTime() - item.lastReference.getTime() >=
+						LAST_REFERENCE_UPDATE_INTERVAL_MS
+				) {
+					waitUntil(
+						db
+							.update(schema.tweet)
+							.set({ lastReference: now })
+							.where(eq(schema.tweet.idStr, id))
+							.catch(console.error),
+					);
+				}
 
 				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
 				return Response.json(item.rawJson, { status: 200, headers });
