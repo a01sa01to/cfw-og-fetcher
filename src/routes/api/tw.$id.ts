@@ -15,10 +15,10 @@ export const Route = createFileRoute("/api/tw/$id")({
 
 				const headers = new Headers();
 				headers.set("Access-Control-Allow-Origin", "*");
-				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
 
 				const parsed = v.safeParse(tweetIdSchema, id);
 				if (!parsed.success) {
+					headers.set("Cache-Control", "no-store");
 					return Response.json(
 						{ error: "Invalid id format" },
 						{ status: 400, headers },
@@ -34,6 +34,7 @@ export const Route = createFileRoute("/api/tw/$id")({
 				})) satisfies { rawJson: Tweet | null } | undefined;
 
 				if (!item?.rawJson) {
+					headers.set("Cache-Control", "no-store");
 					return Response.json(
 						{ error: "Not found" },
 						{ status: 404, headers },
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/api/tw/$id")({
 						.catch(console.error),
 				);
 
+				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
 				return Response.json(item.rawJson, { status: 200, headers });
 			},
 			OPTIONS: () => {

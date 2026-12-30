@@ -14,10 +14,10 @@ export const Route = createFileRoute("/api/we/$hash")({
 
 				const headers = new Headers();
 				headers.set("Access-Control-Allow-Origin", "*");
-				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
 
 				const parsed = v.safeParse(hashSchema, hash);
 				if (!parsed.success) {
+					headers.set("Cache-Control", "no-store");
 					return Response.json(
 						{ error: "Invalid hash format" },
 						{ status: 400, headers },
@@ -36,6 +36,7 @@ export const Route = createFileRoute("/api/we/$hash")({
 				})) satisfies OgApiResponse | undefined;
 
 				if (!item) {
+					headers.set("Cache-Control", "no-store");
 					return Response.json(
 						{ error: "Not found" },
 						{ status: 404, headers },
@@ -50,6 +51,7 @@ export const Route = createFileRoute("/api/we/$hash")({
 						.catch(console.error),
 				);
 
+				headers.set("Cache-Control", "public, max-age=86400, s-maxage=86400");
 				return Response.json(item, { status: 200, headers });
 			},
 			OPTIONS: () => {
