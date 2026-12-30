@@ -7,7 +7,17 @@ import { ogCrawler } from "./utils/og-crawl.server";
 import { tweetCrawler } from "./utils/tweet-crawl.server";
 
 export default {
-	fetch: (req) => handler.fetch(req),
+	fetch: async (req) => {
+		const res = await handler.fetch(req);
+		const headers = new Headers(res.headers);
+		headers.set("X-Content-Type-Options", "nosniff");
+		headers.set("X-Frame-Options", "DENY");
+		return new Response(res.body, {
+			status: res.status,
+			statusText: res.statusText,
+			headers,
+		});
+	},
 	queue: async (batch, env, _ctx): Promise<void> => {
 		for (const msg of batch.messages) {
 			console.log(`Processing message ${msg.id} of type ${msg.body.type}`);

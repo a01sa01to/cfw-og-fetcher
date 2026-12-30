@@ -21,3 +21,13 @@ export const supportedImageMimeTypes = [
 	"image/webp",
 	"image/avif",
 ];
+
+export const safeFallbackFaviconMimeTypes = [
+	"image/x-icon",
+	"image/vnd.microsoft.icon",
+	"image/jpeg",
+	"image/png",
+	"image/webp",
+	"image/avif",
+	"image/gif",
+];

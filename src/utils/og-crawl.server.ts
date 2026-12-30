@@ -5,7 +5,12 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "~/db/schema";
 import type { QueueMessage } from "~/schema";
 import { weFavKey, weImgKey } from "./constants";
-import { imageSize, mimeType, supportedImageMimeTypes } from "./image.server";
+import {
+	imageSize,
+	mimeType,
+	safeFallbackFaviconMimeTypes,
+	supportedImageMimeTypes,
+} from "./image.server";
 import { optimizeImageBuffer } from "./image-optimization.server";
 
 const userAgent =
@@ -146,11 +151,20 @@ export const ogCrawler = async (hash: string) => {
 					const siz = imageSize(u8buf);
 					res.originalImageWidth = siz.width;
 
-					await env.OG_BUCKET.put(key, u8buf, {
-						httpMetadata: {
-							contentType: mime,
-						},
-					});
+					if (mime === "image/svg+xml") {
+						const opt = await optimizeImageBuffer(u8buf, siz.width, siz.height);
+						await env.OG_BUCKET.put(key, opt.data, {
+							httpMetadata: {
+								contentType: opt.contentType,
+							},
+						});
+					} else {
+						await env.OG_BUCKET.put(key, u8buf, {
+							httpMetadata: {
+								contentType: mime,
+							},
+						});
+					}
 
 					// Twitter, Facebook などは 1200x628 なので ÷4 して 300x157 から開始したい
 					for (let i = 300; i <= 1200; i += 300) {
@@ -177,22 +191,32 @@ export const ogCrawler = async (hash: string) => {
 			if (favRes.ok) {
 				const key = weFavKey(hash);
 				const buf = await favRes.arrayBuffer();
-				try {
-					const opt = await optimizeImageBuffer(new Uint8Array(buf), 32, 32);
-					if (opt) {
-						await env.OG_BUCKET.put(key, opt.data, {
-							httpMetadata: {
-								contentType: opt.contentType,
-							},
-						});
+				const u8buf = new Uint8Array(buf);
+				const mime = await mimeType(u8buf);
+				if (
+					supportedImageMimeTypes.includes(mime ?? "") ||
+					safeFallbackFaviconMimeTypes.includes(mime ?? "")
+				) {
+					try {
+						const opt = await optimizeImageBuffer(u8buf, 32, 32);
+						if (opt) {
+							await env.OG_BUCKET.put(key, opt.data, {
+								httpMetadata: {
+									contentType: opt.contentType,
+								},
+							});
+						}
+					} catch (err) {
+						console.error("Favicon optimization failed:", err);
+						// svg 除く画像であればそのまま保存する
+						if (safeFallbackFaviconMimeTypes.includes(mime ?? "")) {
+							await env.OG_BUCKET.put(key, u8buf, {
+								httpMetadata: {
+									contentType: mime,
+								},
+							});
+						}
 					}
-				} catch (err) {
-					console.error("Favicon optimization failed:", err);
-					await env.OG_BUCKET.put(key, new Uint8Array(buf), {
-						httpMetadata: {
-							contentType: await mimeType(new Uint8Array(buf)),
-						},
-					});
 				}
 			}
 		}
