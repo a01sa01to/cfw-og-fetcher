@@ -4,13 +4,42 @@ import { drizzle } from "drizzle-orm/d1";
 import type { Tweet } from "react-tweet/api";
 import * as schema from "~/db/schema";
 
+// ref: https://github.com/vercel/react-tweet/blob/main/packages/react-tweet/src/api/fetch-tweet.ts
+
 const getToken = (id: string) =>
 	((Number(id) / 1e15) * Math.PI).toString(36).replace(/(?:0+|\.)/gu, "");
+
+function getSignature(id: string) {
+	let seed = 9;
+	for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 9 ** 9);
+	seed ^= seed >>> 9;
+	const rand = () => {
+		seed += 0x6d2b79f5;
+		let h = seed;
+		h = Math.imul(h ^ (h >>> 15), h | 1);
+		h ^= h + Math.imul(h ^ (h >>> 7), h | 61);
+		return ((h ^ (h >>> 14)) >>> 0) / 2 ** 32;
+	};
+	const byte = () => Math.floor(rand() * 256);
+	const range = (lo: number, hi: number) =>
+		Number(((byte() * (hi - lo)) / 255 + lo).toFixed(2));
+
+	const params: Record<string, string> = {};
+	for (let i = 0; i < range(4, 10); i++) {
+		const name = rand().toString(36).slice(2, 8);
+		const digits =
+			String(Number(id) * byte())
+				.slice(-range(7, 15))
+				.split("e")[0] || "-1";
+		const reversed = [...digits].reverse().join("").replace(/0/g, "");
+		params[name] = (Number(reversed) * Math.PI).toString(36).replace(".", "8");
+	}
+	return params;
+}
 
 const getTweet = async (
 	id: string,
 ): Promise<{ data?: Tweet; tombstone?: true; notFound?: true }> => {
-	// ref: https://github.com/vercel/react-tweet/blob/main/packages/react-tweet/src/api/fetch-tweet.ts
 	const fetchUrl = new URL(`https://cdn.syndication.twimg.com/tweet-result`);
 	fetchUrl.searchParams.set("id", id);
 	fetchUrl.searchParams.set("lang", "en");
@@ -34,12 +63,19 @@ const getTweet = async (
 		].join(";"),
 	);
 	fetchUrl.searchParams.set("token", getToken(id));
+	for (const [name, value] of Object.entries(getSignature(id))) {
+		fetchUrl.searchParams.set(name, value);
+	}
+
+	const headers = new Headers();
+	headers.set(
+		"user-agent",
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+	);
+	headers.set("origin", "https://platform.twitter.com");
 
 	const res = await fetch(fetchUrl.toString(), {
-		headers: {
-			"User-Agent":
-				"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-		},
+		headers,
 		signal: AbortSignal.timeout(10_000),
 	});
 
